@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blackjack Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .flip-card {
+            perspective: 1000px;
+            width: 120px;
+            height: 168px;
+            margin: 0 5px;
+        }
+
+        .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .flip-card.flipped .flip-card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .flip-card-front,
+        .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .flip-card-back {
+            background: linear-gradient(135deg, #d10000 25%, #8b0000 25%, #8b0000 50%, #d10000 50%, #d10000 75%, #8b0000 75%);
+            background-size: 20px 20px;
+            transform: rotateY(180deg);
+        }
+
+        .card-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 8px;
+        }
+
+        @keyframes dealAnimation {
+            0% {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+
+            100% {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .deal-animation {
+            animation: dealAnimation 0.5s ease-out;
+        }
+
+        .pulse {
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.05);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        .chip {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .chip:hover {
+            transform: translateY(-5px);
+        }
+
+        .chip.selected {
+            transform: scale(1.1);
+            box-shadow: 0 0 15px gold;
+        }
+    </style>
+</head>
+
+<body class="bg-green-800 text-white min-h-screen flex flex-col">
+    <header class="bg-green-900 py-4 shadow-lg">
+        <div class="container mx-auto px-4">
+            <h1 class="text-3xl font-bold text-center text-yellow-300">♠️ Blackjack ♣️</h1>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-8 flex flex-col">
+        <!-- Game status -->
+        <div class="text-center mb-6">
+            <div id="gameStatus" class="text-xl font-semibold h-8"></div>
+            <div id="balance" class="text-lg">Balance: $<span id="balanceAmount">1000</span></div>
+        </div>
+
+        <!-- Betting area (visible when game is not active) -->
+        <div id="bettingArea" class="bg-green-900 bg-opacity-70 rounded-lg p-6 mb-8 shadow-lg">
+            <h2 class="text-xl font-bold mb-4 text-center">Place Your Bet</h2>
+            <div class="flex justify-center space-x-4 mb-6">
+                <div class="chip bg-red-500" data-value="10">10</div>
+                <div class="chip bg-blue-500" data-value="25">25</div>
+                <div class="chip bg-purple-500" data-value="50">50</div>
+                <div class="chip bg-yellow-500" data-value="100">100</div>
+                <div class="chip bg-green-500" data-value="500">500</div>
+            </div>
+            <div class="flex justify-center space-x-4">
+                <div id="currentBet" class="text-lg font-semibold">Bet: $<span id="betAmount">0</span></div>
+                <button id="clearBet" class="px-4 py-2 bg-gray-600 rounded hover:bg-gray-500 transition">Clear</button>
+                <button id="dealButton"
+                    class="px-6 py-2 bg-yellow-600 rounded hover:bg-yellow-500 transition font-bold">DEAL</button>
+            </div>
+        </div>
+
+        <!-- Dealer area -->
+        <div class="mb-12">
+            <h2 class="text-xl font-bold mb-4 text-center">Dealer <span id="dealerScore" class="ml-2"></span></h2>
+            <div id="dealerHand" class="flex justify-center flex-wrap min-h-[180px]"></div>
+        </div>
+
+        <!-- Player area -->
+        <div class="mb-8">
+            <h2 class="text-xl font-bold mb-4 text-center">Player <span id="playerScore" class="ml-2"></span></h2>
+            <div id="playerHand" class="flex justify-center flex-wrap min-h-[180px]"></div>
+        </div>
+
+        <!-- Game controls (visible when game is active) -->
+        <div id="gameControls" class="hidden mt-auto">
+            <div class="flex justify-center space-x-6">
+                <button id="hitButton"
+                    class="px-8 py-3 bg-blue-600 rounded-lg hover:bg-blue-500 transition font-bold text-lg pulse">HIT</button>
+                <button id="standButton"
+                    class="px-8 py-3 bg-red-600 rounded-lg hover:bg-red-500 transition font-bold text-lg">STAND</button>
+                <button id="doubleButton"
+                    class="px-8 py-3 bg-purple-600 rounded-lg hover:bg-purple-500 transition font-bold text-lg">DOUBLE</button>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-green-900 py-4 text-center">
+        <p>Blackjack pays 3:2 | Dealer stands on 17</p>
+    </footer>
+
+    <script>
+        // Game state
+        const gameState = {
+            deck: [],
+            playerHand: [],
+            dealerHand: [],
+            gameActive: false,
+            balance: 1000,
+            currentBet: 0,
+            selectedBet: 0
+            
+        };
+
+        // DOM elements
+        const dealerHandEl = document.getElementById('dealerHand');
+        const playerHandEl = document.getElementById('playerHand');
+        const dealerScoreEl = document.getElementById('dealerScore');
+        const playerScoreEl = document.getElementById('playerScore');
+        const gameStatusEl = document.getElementById('gameStatus');
+        const balanceAmountEl = document.getElementById('balanceAmount');
+        const betAmountEl = document.getElementById('betAmount');
+        const bettingAreaEl = document.getElementById('bettingArea');
+        const gameControlsEl = document.getElementById('gameControls');
+        const hitButtonEl = document.getElementById('hitButton');
+        const standButtonEl = document.getElementById('standButton');
+        const doubleButtonEl = document.getElementById('doubleButton');
+        const dealButtonEl = document.getElementById('dealButton');
+        const clearBetEl = document.getElementById('clearBet');
+        const chipEls = document.querySelectorAll('.chip');
+
+        // Initialize game
+        initGame();
+
+        // Event listeners
+        chipEls.forEach(chip => {
+            chip.addEventListener('click', () => handleChipClick(chip));
+        });
+
+        clearBetEl.addEventListener('click', clearBet);
+        dealButtonEl.addEventListener('click', startGame);
+        hitButtonEl.addEventListener('click', playerHit);
+        standButtonEl.addEventListener('click', playerStand);
+        doubleButtonEl.addEventListener('click', playerDouble);
+
+        // Game functions
+        function initGame() {
+            createDeck();
+            updateUI();
+        }
+
+        function updateHands() {
+            // Clear current hands
+            dealerHandEl.innerHTML = '';
+            playerHandEl.innerHTML = '';
+
+            function createCardElement(card, hide = false) {
+                const flipCard = document.createElement('div');
+                flipCard.classList.add('flip-card', 'deal-animation');
+
+                if (!card.faceUp && hide) {
+                    flipCard.classList.add('flipped');
+                }
+
+                const flipInner = document.createElement('div');
+                flipInner.classList.add('flip-card-inner');
+
+                const front = document.createElement('div');
+                front.classList.add('flip-card-front');
+                const imgFront = document.createElement('img');
+                imgFront.src = card.image;
+                imgFront.classList.add('card-img');
+                front.appendChild(imgFront);
+
+                const back = document.createElement('div');
+                back.classList.add('flip-card-back');
+
+                flipInner.appendChild(front);
+                flipInner.appendChild(back);
+                flipCard.appendChild(flipInner);
+
+                return flipCard;
+            }
+
+
+
+
+            function updateScores() {
+                playerScoreEl.textContent = calculateScore(gameState.playerHand);
+                const dealerVisibleHand = gameState.dealerHand.filter(card => card.faceUp);
+                dealerScoreEl.textContent = calculateScore(dealerVisibleHand);
+            }
+
+
+
+            // Render dealer's cards
+            gameState.dealerHand.forEach((card, index) => {
+                const cardEl = createCardElement(card, index === 1 && !card.faceUp);
+                dealerHandEl.appendChild(cardEl);
+            });
+
+            // Render player's cards
+            gameState.playerHand.forEach(card => {
+                const cardEl = createCardElement(card, false);
+                playerHandEl.appendChild(cardEl);
+            });
+
+            // Update scores
+            updateScores();
+        }
+
+
+        function createDeck() {
+            const suits = ['hearts', 'diamonds', 'clubs', 'spades'];
+            const values = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'jack', 'queen', 'king', 'ace'];
+
+            gameState.deck = [];
+
+            for (let suit of suits) {
+                for (let value of values) {
+                    gameState.deck.push({
+                        suit: suit,
+                        value: value,
+                        image: `cards/${value}_of_${suit}.svg`
+                    });
+                }
+            }
+
+            shuffleDeck();
+        }
+
+
+        function shuffleDeck() {
+            for (let i = gameState.deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [gameState.deck[i], gameState.deck[j]] = [gameState.deck[j], gameState.deck[i]];
+            }
+        }
+
+        function dealCard(faceUp = true) {
+            if (gameState.deck.length === 0) {
+                createDeck();
+            }
+
+            const card = gameState.deck.pop();
+            return {
+                ...card,
+                faceUp: faceUp
+            };
+        }
+
+        function updateUI() {
+            // Show/hide sections based on game state
+            if (gameState.gameActive) {
+                bettingAreaEl.classList.add('hidden');
+                gameControlsEl.classList.remove('hidden');
+            } else {
+                bettingAreaEl.classList.remove('hidden');
+                gameControlsEl.classList.add('hidden');
+            }
+
+            // Update balance and bet UI
+            balanceAmountEl.textContent = gameState.balance;
+            betAmountEl.textContent = gameState.currentBet;
+
+            // Clear status if game is active
+            gameStatusEl.textContent = gameState.gameActive ? "" : gameStatusEl.textContent;
+        }
+
+
+        function handleChipClick(chip) {
+            const chipValue = parseInt(chip.dataset.value);
+
+            if (gameState.balance >= gameState.currentBet + chipValue) {
+                gameState.currentBet += chipValue;
+                betAmountEl.textContent = gameState.currentBet;
+
+                chipEls.forEach(c => c.classList.remove('selected'));
+                chip.classList.add('selected');
+            } else {
+                gameStatusEl.textContent = "Not enough balance!";
+            }
+        }
+
+
+        function clearBet() {
+            gameState.currentBet = 0;
+            betAmountEl.textContent = gameState.currentBet;
+            chipEls.forEach(c => c.classList.remove('selected'));
+        }
+
+
+        function playerHit() {
+            if (!gameState.gameActive) return;
+            gameState.playerHand.push(dealCard(true));
+            updateHands();
+
+            const score = calculateScore(gameState.playerHand);
+            if (score > 21) {
+                endGame("Player busts!");
+            }
+        }
+
+        function playerStand() {
+            if (!gameState.gameActive) return;
+
+            // Reveal dealer's hidden card
+            gameState.dealerHand[1].faceUp = true;
+            updateHands();
+
+            // Dealer draws until 17+
+            while (calculateScore(gameState.dealerHand) < 17) {
+                gameState.dealerHand.push(dealCard(true));
+                updateHands();
+            }
+
+            const playerScore = calculateScore(gameState.playerHand);
+            const dealerScore = calculateScore(gameState.dealerHand);
+
+            if (dealerScore > 21 || playerScore > dealerScore) {
+                endGame("Player wins!");
+                gameState.balance += gameState.currentBet * 2;
+            } else if (playerScore === dealerScore) {
+                endGame("Push!");
+                gameState.balance += gameState.currentBet;
+            } else {
+                endGame("Dealer wins.");
+            }
+
+            updateUI();
+        }
+
+        function playerDouble() {
+            if (!gameState.gameActive || gameState.balance < gameState.currentBet) return;
+
+            gameState.balance -= gameState.currentBet;
+            gameState.currentBet *= 2;
+            balanceAmountEl.textContent = gameState.balance;
+            betAmountEl.textContent = gameState.currentBet;
+
+            playerHit();
+            if (calculateScore(gameState.playerHand) <= 21) {
+                playerStand();
+            }
+        }
+
+
+        function endGame(message) {
+            gameState.gameActive = false;
+            gameStatusEl.textContent = message;
+            updateUI();
+        }
+
+
+        function startGame() {
+            if (gameState.currentBet <= 0 || gameState.currentBet > gameState.balance) {
+                gameStatusEl.textContent = "Please place a valid bet";
+                return;
+            }
+
+            gameState.gameActive = true;
+            gameState.balance -= gameState.currentBet;
+            balanceAmountEl.textContent = gameState.balance;
+            gameState.playerHand = [dealCard(true), dealCard(true)];
+            gameState.dealerHand = [dealCard(true), dealCard(false)];
+
+            updateHands();
+            updateUI();
+        }
+
+        function calculateScore(hand) {
+            let score = 0;
+            let aces = 0;
+
+            hand.forEach(card => {
+                if (!card.faceUp) return;
+
+                const value = card.value;
+                if (['jack', 'queen', 'king'].includes(value)) {
+                    score += 10;
+                } else if (value === 'ace') {
+                    aces += 1;
+                    score += 11;
+                } else {
+                    score += parseInt(value);
+                }
+            });
+
+            while (score > 21 && aces > 0) {
+                score -= 10;
+                aces -= 1;
+            }
+
+            return score;
+        }
+    </script>
+</body>
+
+</html>
